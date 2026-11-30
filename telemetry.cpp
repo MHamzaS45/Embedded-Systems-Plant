@@ -20,8 +20,8 @@ constexpr std::uint32_t backoff_min_ms = 5000;
 constexpr std::uint32_t backoff_max_ms = 60000;
 
 enum class State { idle, wifi_connecting, wifi_up, dns_pending, mqtt_connecting, connected };
- 
-State state = State::idle;   
+
+State state = State::idle;
 std::uint32_t now = 0;
 std::uint32_t state_since = 0;
 std::uint32_t retry_at = 0;
@@ -151,6 +151,8 @@ void poll(std::uint32_t now_ms) {
 bool publish(const plant::Sample &s) {
     if (state != State::connected || !client || !mqtt_client_is_connected(client)) return false;
 
+    // ThingSpeak fields: 1/2 DHT22 temp/RH, 3 soil %, 4 light %, 5/6 on-board DHT11 temp/RH,
+    // 7 grow-light duty %, 8 alert bit-mask. Failed sensors are omitted (field stays unchanged).
     char payload[200];
     int n = 0;
     char buf[12];
@@ -160,11 +162,15 @@ bool publish(const plant::Sample &s) {
         put_tenths(buf, sizeof buf, s.humidity_tenths);
         n += std::snprintf(payload + n, sizeof payload - n, "field2=%s&", buf);
     }
-    n += std::snprintf(payload + n, sizeof payload - n, "field3=%d&field4=%d&field5=%u&",
-                       s.soil_percent, s.light_percent, static_cast<unsigned>(s.soil_raw));
+    n += std::snprintf(payload + n, sizeof payload - n, "field3=%d&", s.soil_percent);
     if (s.light_ok) {
-        n += std::snprintf(payload + n, sizeof payload - n, "field6=%u&",
-                           static_cast<unsigned>(s.light_raw));
+        n += std::snprintf(payload + n, sizeof payload - n, "field4=%d&", s.light_percent);
+    }
+    if (s.board_dht_ok) {
+        put_tenths(buf, sizeof buf, s.board_temperature_tenths_c);
+        n += std::snprintf(payload + n, sizeof payload - n, "field5=%s&", buf);
+        put_tenths(buf, sizeof buf, s.board_humidity_tenths);
+        n += std::snprintf(payload + n, sizeof payload - n, "field6=%s&", buf);
     }
     n += std::snprintf(payload + n, sizeof payload - n,
                        "field7=%d&field8=%u&status=MQTTPUBLISH", s.grow_duty_percent,

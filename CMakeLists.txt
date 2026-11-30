@@ -22,7 +22,7 @@ include(libraries/pico_graphics/pico_graphics)
 add_executable(plant_station
     main.cpp
     control.cpp
-    dht22.cpp
+    dht.cpp
     si1151.cpp
     actuators.cpp
     telemetry.cpp)

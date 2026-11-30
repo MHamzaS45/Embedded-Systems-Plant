@@ -1,4 +1,6 @@
-# Smart Plant Care Station firmware (Pico W + Joy-IT Explorer Board)
+# Smart Plant Care Station firmware (Pico W Board)
+
+![alt text](image-1.png)
 
 ## Build (compile-checked with Pico SDK 2.1.1, arm-none-eabi-gcc 13.2)
 ```
@@ -14,7 +16,8 @@ Host unit test of the control logic (no hardware): `g++ -std=c++17 -I. tests/tes
 
 ## Pins (Joy-IT RB-P-XPLR)
 GP26 soil (ADC0) | GP4/GP5 Si1151 I2C | GP22 DHT22 | GP21 grow-light MOSFET gate (PWM) | GP27 buzzer | GP1 RGB LEDs | TFT: GP2/3/6/17/18/19.
-Switch OFF the board's on-board DHT11 module (it owns GP0) and any module sharing GP21/GP22/GP26.
+Keep the board's on-board DHT11 module ON (it uses GP0). Disable any external module sharing GP21, GP22 or GP26.
+The external DHT22 is disabled by default; set `external_dht22_enabled` in `plant_config.hpp` to `true` when it is connected to GP22.
 
 ## Bench checks (cannot be verified without the hardware)
 1. **TFT colours/orientation**: Pimoroni's ST7735 init (inverted, landscape) is used on the 160x128 panel. If colours look inverted or the image is shifted, adjust the init in a copy of the driver (`MADCTL`, `INVON`) or use Joy-IT's ST7735 library.
