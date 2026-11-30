@@ -1,5 +1,2 @@
-build
-!.vscode/*
-
-.env
-.vscode
+secrets.hpp
+build/

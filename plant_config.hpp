@@ -1,0 +1,96 @@
+#pragma once
+// Single source of truth for pins, timing, calibration and thresholds.
+// Replaces the old plant_config.hpp + plant_config.h pair.
+#include <cstdint>
+
+namespace plant {
+
+// ---- Pin map: Pico W on the Joy-IT Explorer Board (RB-P-XPLR) --------------
+// Board-owned pins (do not reuse): GP0 DHT11, GP1 RGB LEDs, GP2/3/6/17 TFT,
+// GP16/18/19 SPI0, GP10/11/14/15 buttons, GP7/8/9/20 servos, GP12/13 UART,
+// GP27 buzzer, GP28 relay, GP4/5 I2C. Free pins: GP21, GP22, GP26.
+namespace pin {
+constexpr unsigned dht22 = 22;           // external outdoor DHT22
+constexpr unsigned soil_adc = 26;        // ADC0, Grove soil moisture (yellow wire)
+constexpr unsigned grow_light = 21;      // PWM -> gate of IRLZ44N (low-side)
+constexpr unsigned buzzer = 27;          // on-board buzzer (passive, PWM tone)
+constexpr unsigned status_leds = 1;      // on-board RGB LEDs, WS2812-style
+constexpr unsigned i2c_sda = 4;          // Si1151 (Grove sunlight sensor)
+constexpr unsigned i2c_scl = 5;
+constexpr unsigned tft_bl = 2;
+constexpr unsigned tft_dc = 3;
+constexpr unsigned tft_res = 6;
+constexpr unsigned tft_cs = 17;
+constexpr unsigned tft_sck = 18;
+constexpr unsigned tft_mosi = 19;
+}  // namespace pin
+
+constexpr unsigned soil_adc_input = 0;   // ADC channel for GP26
+constexpr unsigned status_led_count = 4;
+constexpr int tft_width = 160;
+constexpr int tft_height = 128;
+
+// ---- Timing -----------------------------------------------------------------
+constexpr std::uint32_t tick_ms = 50;                 // main-loop tick (Wi-Fi poll, beeps)
+constexpr std::uint32_t sample_interval_ms = 3000;    // sensor sampling
+constexpr std::uint32_t publish_interval_ms = 20000;  // ThingSpeak free tier: >= 15 s
+constexpr std::uint32_t watchdog_timeout_ms = 8000;
+constexpr unsigned adc_sample_count = 16;
+
+// ---- Calibration (raw counts) ----------------------------------------------
+// Pico ADC is 12-bit (0..4095, 3.3 V). The old 920/1000 defaults were 10-bit
+// Arduino values. CALIBRATE ON HARDWARE (test T3/T4 in the plan):
+//   soil : dry_raw = probe in open air, wet_raw = probe in a glass of water
+//   light: dark_raw = sensor covered,   bright_raw = bright window/torch
+struct Calibration {
+    std::uint16_t soil_dry_raw;
+    std::uint16_t soil_wet_raw;
+    std::uint16_t light_dark_raw;
+    std::uint16_t light_bright_raw;
+};
+inline constexpr Calibration calibration{0, 3000, 0, 4000};
+
+// ---- Thresholds with hysteresis --------------------------------------------
+struct Thresholds {
+    int soil_dry_percent;        // alert below this ...
+    int soil_dry_clear_percent;  // ... cleared above this
+    int soil_wet_percent;
+    int soil_wet_clear_percent;
+    int light_low_percent;       // grow light on below this ...
+    int light_low_clear_percent; // ... off above this
+    int light_bright_percent;
+    int light_bright_clear_percent;
+    int temp_low_tenths_c;       // 100 = 10.0 C
+    int temp_low_clear_tenths_c;
+};
+inline constexpr Thresholds thresholds{30, 35, 85, 80, 25, 35, 90, 85, 100, 120};
+
+// ---- Grow light and alerts ---------------------------------------------------
+constexpr int grow_light_duty_percent = 80;          // keep <= 70 % of PSU rating on average
+constexpr std::uint32_t grow_min_state_ms = 60000;   // min on/off time (anti-flicker)
+constexpr std::uint32_t alert_beep_period_ms = 60000;
+
+// field8 alert bit-mask published to ThingSpeak
+enum AlertBits : std::uint8_t {
+    alert_soil_dry = 1,
+    alert_light_low = 2,
+    alert_temp_low = 4,
+    alert_soil_wet = 8,
+    alert_sensor_fault = 16,
+};
+// ---- Critical alarm thresholds --------------------------------------------
+
+// Values below these thresholds trigger the four-second buzzer alarm.
+
+constexpr int critical_soil_percent = 10;
+constexpr int critical_light_percent = 5;
+constexpr int critical_temp_tenths_c = 50;  // 5.0 C
+constexpr int critical_humidity_tenths = 150; // 15.0 %
+
+constexpr std::uint32_t critical_alarm_duration_ms = 4000;
+
+// ---- LED brightness --------------------------------------------------------
+
+// Maximum brightness to avoid unnecessarily loading the board's power supply.
+constexpr int status_led_max_brightness = 70;
+}  // namespace plant
