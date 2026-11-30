@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "author": "NextWork",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-pi-pico-w", "id": "pico", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht", "top": -100, "left": 260, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "soil", "top": 80, "left": 270, "attrs": {} },
+    { "type": "wokwi-photoresistor-sensor", "id": "light", "top": 200, "left": 250, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "pullup", "top": -40, "left": 205, "attrs": { "value": "10000" } }
+  ],
+  "connections": [
+    [ "pico:3V3", "dht:VCC", "red", [] ],
+    [ "pico:GND.1", "dht:GND", "black", [] ],
+    [ "pico:GP15", "dht:SDA", "green", [] ],
+    [ "dht:SDA", "pullup:1", "green", [] ],
+    [ "pullup:2", "pico:3V3", "red", [] ],
+    [ "pico:3V3", "soil:VCC", "red", [] ],
+    [ "pico:GND.2", "soil:GND", "black", [] ],
+    [ "pico:GP26", "soil:SIG", "green", [] ],
+    [ "pico:3V3", "light:VCC", "red", [] ],
+    [ "pico:GND.3", "light:GND", "black", [] ],
+    [ "pico:GP27", "light:AO", "green", [] ],
+    [ "pico:GP0", "$serialMonitor:RX", "blue", [] ]
+  ]
+}
