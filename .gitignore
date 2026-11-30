@@ -1,2 +1,4 @@
 secrets.hpp
 build/
+dashboard/node_modules/
+dashboard/dist/

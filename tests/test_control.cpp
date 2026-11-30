@@ -43,6 +43,14 @@ int main() {
     s = make(50, 0, 200, false); evaluate(f, s, 62000);
     assert(s.grow_duty_percent == 0 && (s.alert_mask & alert_sensor_fault));
 
+    if (!external_dht22_enabled) {
+        State optional_sensor;
+        Sample without_dht22 = make(50, 60, 200);
+        without_dht22.dht_ok = false;
+        evaluate(optional_sensor, without_dht22, 0);
+        assert(!(without_dht22.alert_mask & alert_sensor_fault));
+    }
+
     // temperature (negative values) and alert bits
     State t; s = make(50, 60, -50); evaluate(t, s, 0); assert(s.alert_mask & alert_temp_low);
     s = make(50, 60, 110); evaluate(t, s, 1000); assert(s.alert_mask & alert_temp_low);   // 11.0 C still latched

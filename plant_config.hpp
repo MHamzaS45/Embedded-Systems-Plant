@@ -5,13 +5,17 @@
 
 namespace plant {
 
+constexpr bool external_dht22_enabled = false;  // set true when a DHT22 is connected to GP22
+
 // ---- Pin map: Pico W on the Joy-IT Explorer Board (RB-P-XPLR) --------------
 // Board-owned pins (do not reuse): GP0 DHT11, GP1 RGB LEDs, GP2/3/6/17 TFT,
 // GP16/18/19 SPI0, GP10/11/14/15 buttons, GP7/8/9/20 servos, GP12/13 UART,
 // GP27 buzzer, GP28 relay, GP4/5 I2C. Free pins: GP21, GP22, GP26.
+// The on-board DHT11 (GP0) is read too: keep its module switch ON.
 namespace pin {
 constexpr unsigned dht22 = 22;           // external outdoor DHT22
-constexpr unsigned soil_adc = 26;        // ADC0, Grove soil moisture (yellow wire)
+constexpr unsigned dht11_board = 0;      // DHT11 soldered on the Joy-IT Explorer Board
+constexpr unsigned soil_adc = 26;        // ADC0, Grove CAPACITIVE soil moisture (yellow wire)
 constexpr unsigned grow_light = 21;      // PWM -> gate of IRLZ44N (low-side)
 constexpr unsigned buzzer = 27;          // on-board buzzer (passive, PWM tone)
 constexpr unsigned status_leds = 1;      // on-board RGB LEDs, WS2812-style
@@ -38,17 +42,19 @@ constexpr std::uint32_t watchdog_timeout_ms = 8000;
 constexpr unsigned adc_sample_count = 16;
 
 // ---- Calibration (raw counts) ----------------------------------------------
-// Pico ADC is 12-bit (0..4095, 3.3 V). The old 920/1000 defaults were 10-bit
-// Arduino values. CALIBRATE ON HARDWARE (test T3/T4 in the plan):
-//   soil : dry_raw = probe in open air, wet_raw = probe in a glass of water
-//   light: dark_raw = sensor covered,   bright_raw = bright window/torch
+// Pico ADC is 12-bit (0..4095, 3.3 V). CALIBRATE ON HARDWARE (tests T3/T4):
+//   soil : dry_raw = capacitive probe in open air, wet_raw = probe in a glass of water.
+//          The Grove capacitive sensor is INVERTED: output falls as soil gets wetter,
+//          so dry_raw > wet_raw is correct (raw_to_percent handles this).
+//   light: dark_raw = sensor covered, bright_raw = bright window / torch (Si1151 counts).
+// The values below are PLACEHOLDERS, not measurements.
 struct Calibration {
     std::uint16_t soil_dry_raw;
     std::uint16_t soil_wet_raw;
     std::uint16_t light_dark_raw;
     std::uint16_t light_bright_raw;
 };
-inline constexpr Calibration calibration{0, 3000, 0, 4000};
+inline constexpr Calibration calibration{3000, 1300, 0, 4000};
 
 // ---- Thresholds with hysteresis --------------------------------------------
 struct Thresholds {
@@ -78,19 +84,24 @@ enum AlertBits : std::uint8_t {
     alert_soil_wet = 8,
     alert_sensor_fault = 16,
 };
+
 // ---- Critical alarm thresholds --------------------------------------------
-
-// Values below these thresholds trigger the four-second buzzer alarm.
-
+// Values at or below these trigger the buzzer alarm (once per episode).
 constexpr int critical_soil_percent = 10;
 constexpr int critical_light_percent = 5;
-constexpr int critical_temp_tenths_c = 50;  // 5.0 C
-constexpr int critical_humidity_tenths = 150; // 15.0 %
-
+constexpr int critical_temp_tenths_c = 50;     // 5.0 C
+constexpr int critical_humidity_tenths = 150;  // 15.0 %
 constexpr std::uint32_t critical_alarm_duration_ms = 4000;
 
-// ---- LED brightness --------------------------------------------------------
-
-// Maximum brightness to avoid unnecessarily loading the board's power supply.
+// ---- Status LED brightness --------------------------------------------------
+// LED brightness = how healthy the variable is (0..100 %), scaled to this maximum.
 constexpr int status_led_max_brightness = 70;
+// Healthy-sensor LEDs never drop below this score so they stay visibly "alive";
+// set to 0 to let a terrible reading switch its LED fully off.
+constexpr int status_led_min_score = 5;
+
+// ---- Start-up self tests (0 = skip) ------------------------------------------
+constexpr std::uint32_t startup_led_test_ms = 2000;
+constexpr std::uint32_t startup_tft_colour_test_ms = 0;  // set e.g. 5000 to check colours
+
 }  // namespace plant

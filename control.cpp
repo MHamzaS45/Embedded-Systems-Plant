@@ -62,7 +62,8 @@ void evaluate(State &s, Sample &x, std::uint32_t now_ms) {
     if (x.light_ok && s.light_low) mask |= alert_light_low;
     if (x.dht_ok && s.temp_low) mask |= alert_temp_low;
     if (s.soil_wet) mask |= alert_soil_wet;
-    if (!x.dht_ok || !x.light_ok) mask |= alert_sensor_fault;
+    if ((external_dht22_enabled && !x.dht_ok) || !x.light_ok)
+        mask |= alert_sensor_fault;
     x.alert_mask = mask;
 }
 
