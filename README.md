@@ -1,3 +1,7 @@
+
+>!NOTE
+> Next revision due on Sunday 6 Dec 2026
+
 # Smart Plant Care Station firmware (Pico W Board)
 
 ![alt text](image-1.png)
