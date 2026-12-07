@@ -46,3 +46,36 @@ build
 
 .original
 *.original*
+
+pimoroni-pico/
+# Build Directories & CMake Artifacts
+build/
+build-*/
+build_*/
+cmake-*/
+_deps/
+
+# Compiled Firmware & Debug Binaries
+*.uf2
+*.elf
+*.bin
+*.hex
+*.dis
+*.map
+
+# Wi-Fi Credentials & Local Configs (Pico W)
+secrets.h
+wifi_config.h
+.env
+
+# IDE & Editor Files
+.vscode/
+.idea/
+.cache/
+*.swp
+*~
+
+# OS Files
+.DS_Store
+Thumbs.db
+secrets.hpp
