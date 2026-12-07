@@ -1,4 +1,3 @@
-# Smart Plant Care Station
 
 **Embedded Systems Assignment - IoT Plant Monitoring and Control**
 
