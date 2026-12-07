@@ -71,7 +71,7 @@ void test_tft_colours(PicoGraphics &g, ST7735 &display) {
 //
 //   +--------------------------------------+
 //   | BULBASAUR'S                  [sprite]|  header   y   0..21
-//   | PLANT MONITOR                        |
+//   | MONITOR                              |
 //   | SOIL                           45%   |  row      y  24..45  (+ bar)
 //   | ======================--------       |
 //   | LIGHT                          60%   |  row      y  48..69  (+ bar)
@@ -153,7 +153,7 @@ void draw_dashboard(PicoGraphics &g, const plant::Sample &s, bool wifi, bool mqt
     // Header: two short lines left of a small mascot.
     g.set_pen(p.cyan);
     text_left(g, "BULBASAUR'S", margin, 3, W - margin - 28, 1);
-    text_left(g, "PLANT MONITOR", margin, 13, W - margin - 28, 1);
+    text_left(g, "MONITOR", margin, 13, W - margin - 28, 1);
     draw_bulbasaur_scaled(g, W - 24, 1, 20, 20);
 
     // Soil (capacitive sensor).
@@ -166,10 +166,10 @@ void draw_dashboard(PicoGraphics &g, const plant::Sample &s, bool wifi, bool mqt
     if (s.light_ok) {
         std::snprintf(value, sizeof value, "%d%%", s.light_percent);
         const bool low = s.alert_mask & plant::alert_light_low;
-        draw_row(g, p, rows_top + row_pitch, "LIGHT", value, low ? p.amber : p.yellow,
+        draw_row(g, p, rows_top + row_pitch, "LUMINOSITY", value, low ? p.amber : p.yellow,
                  s.light_percent, low ? p.amber : p.yellow);
     } else {
-        draw_row(g, p, rows_top + row_pitch, "LIGHT", "FAIL", p.red, -1, 0);
+        draw_row(g, p, rows_top + row_pitch, "LUMINOSITY", "FAIL", p.red, -1, 0);
     }
 
     // Outdoor air (external DHT22).
@@ -177,18 +177,18 @@ void draw_dashboard(PicoGraphics &g, const plant::Sample &s, bool wifi, bool mqt
         draw_row(g, p, rows_top + 2 * row_pitch, "AIR", "OFF", p.grey, -1, 0);
     } else if (s.dht_ok) {
         format_air(value, sizeof value, s.temperature_tenths_c, s.humidity_tenths);
-        draw_row(g, p, rows_top + 2 * row_pitch, "AIR", value,
+        draw_row(g, p, rows_top + 2 * row_pitch, "PLANT TEMP", value,
                  (s.alert_mask & plant::alert_temp_low) ? p.red : p.cyan, -1, 0);
     } else {
-        draw_row(g, p, rows_top + 2 * row_pitch, "AIR", "FAIL", p.red, -1, 0);
+        draw_row(g, p, rows_top + 2 * row_pitch, "PLANT TEMP", "FAIL", p.red, -1, 0);
     }
 
     // On-board DHT11.
     if (s.board_dht_ok) {
         format_air(value, sizeof value, s.board_temperature_tenths_c, s.board_humidity_tenths);
-        draw_row(g, p, rows_top + 3 * row_pitch, "TEMPERATURE", value, p.white, -1, 0);
+        draw_row(g, p, rows_top + 3 * row_pitch, "ENV TEMP", value, p.white, -1, 0);
     } else {
-        draw_row(g, p, rows_top + 3 * row_pitch, "TEMPERATURE", "FAIL", p.red, -1, 0);
+        draw_row(g, p, rows_top + 3 * row_pitch, "ENV TEMP", "FAIL", p.red, -1, 0);
     }
 
     // Footer: grow light on the left, network on the right.
@@ -262,7 +262,6 @@ int main() {
     if (plant::startup_led_test_ms) {
         actuators::test_leds();
         sleep_ms(plant::startup_led_test_ms);
-        actuators::clear_leds();
     }
 
     // 2. Reset the TFT using GP6, then bring up the display.
@@ -318,30 +317,38 @@ int main() {
         actuators::tick(now);    // ends the buzzer alarm
 
         if (static_cast<std::int32_t>(now - next_sample) >= 0) {
-            next_sample = now + plant::sample_interval_ms;
-
             plant::Sample s;
 
             // External DHT22 (outdoor air), when one is connected.
             if (plant::external_dht22_enabled) {
-                if (const auto r = dht::read(plant::pin::dht22, dht::Type::dht22)) {
+                const auto result = dht::read(plant::pin::dht22, dht::Type::dht22);
+                if (result.reading) {
                     s.dht_ok = true;
-                    s.temperature_tenths_c = r->temperature_tenths_c;
-                    s.humidity_tenths = r->humidity_tenths_percent;
+                    s.temperature_tenths_c = result.reading->temperature_tenths_c;
+                    s.humidity_tenths = result.reading->humidity_tenths_percent;
+                } else {
+                    std::printf("DHT22 FAILED: %s | Reading available: %s\n", dht::failure_name(result.failure),
+                    result.reading ? "YES" : "NO"
+                    );
                 }
             }
             watchdog_update();  // both DHT reads can block for ~2 s on a retry
 
             // On-board DHT11 (Explorer Board, GP0).
-            if (const auto r = dht::read(plant::pin::dht11_board, dht::Type::dht11)) {
+            const auto board_result = dht::read(plant::pin::dht11_board, dht::Type::dht11);
+            if (board_result.reading) {
                 s.board_dht_ok = true;
-                s.board_temperature_tenths_c = r->temperature_tenths_c;
-                s.board_humidity_tenths = r->humidity_tenths_percent;
+                s.board_temperature_tenths_c = board_result.reading->temperature_tenths_c;
+                s.board_humidity_tenths = board_result.reading->humidity_tenths_percent;
+            } else {
+                std::printf("DHT11 board read failed: %s\n",
+                            dht::failure_name(board_result.failure));
             }
             watchdog_update();
 
             // Capacitive soil moisture (inverted sensor: handled by the calibration order).
             s.soil_raw = read_adc_average(plant::soil_adc_input);
+            s.soil_ok = s.soil_raw != 0 && s.soil_raw != 4095;
             s.soil_percent = plant::control::raw_to_percent(
                 s.soil_raw, plant::calibration.soil_dry_raw, plant::calibration.soil_wet_raw);
 
@@ -361,7 +368,8 @@ int main() {
 
             plant::control::evaluate(control_state, s, now);
             actuators::set_grow_light(s.grow_duty_percent);
-            actuators::update_status(s, telemetry::wifi_up(), telemetry::mqtt_up(), now);
+            actuators::update_status(s, telemetry::wifi_up(), now);
+            telemetry::update_readings(s, to_ms_since_boot(get_absolute_time()));
 
             draw_dashboard(graphics, s, telemetry::wifi_up(), telemetry::mqtt_up());
             st7735.update(&graphics);
@@ -369,6 +377,8 @@ int main() {
 
             sample = s;
             have_sample = true;
+            next_sample =
+                to_ms_since_boot(get_absolute_time()) + plant::sample_interval_ms;
         }
 
         if (have_sample && static_cast<std::int32_t>(now - next_publish) >= 0) {

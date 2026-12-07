@@ -4,11 +4,11 @@
 #include "plant_types.hpp"
 
 // Grow light (PWM -> N-MOSFET), buzzer alarm (PWM tone) and the 4 on-board RGB LEDs.
-//   LED0 green  = soil moisture   (capacitive sensor)  brighter = healthier
-//   LED1 yellow = sunlight        (Si1151)             brighter = healthier
-//   LED2 blue   = air temperature + humidity (DHT22)   brighter = healthier
-//   LED3        = network: green = cloud ok, amber = Wi-Fi only, red = offline
-// A failed sensor shows its LED dim RED instead.
+//   LED0 blue   = temperature (DHT11 + enabled DHT22), brighter = healthier
+//   LED1 green  = soil moisture (capacitive sensor), brighter = healthier
+//   LED2 yellow = sunlight (Si1151), brighter = healthier
+//   LED3 cyan   = Wi-Fi connected; red = Wi-Fi disconnected (independent of MQTT)
+// Sensor faults show red.
 namespace actuators {
 
 void init();
@@ -18,8 +18,7 @@ void set_grow_light(int duty_percent);
 
 // Update LED brightness and check critical sensor conditions.
 // Call once after evaluating a new sensor sample.
-void update_status(const plant::Sample &sample, bool wifi_up, bool mqtt_up,
-                   std::uint32_t now_ms);
+void update_status(const plant::Sample &sample, bool wifi_up, std::uint32_t now_ms);
 
 // All four LEDs at full test colours (red, green, blue, white).
 void test_leds();

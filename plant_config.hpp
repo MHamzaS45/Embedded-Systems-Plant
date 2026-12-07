@@ -5,7 +5,7 @@
 
 namespace plant {
 
-constexpr bool external_dht22_enabled = false;  // set true when a DHT22 is connected to GP22
+constexpr bool external_dht22_enabled = true;  // set true when a DHT22 is connected to GP22
 
 // ---- Pin map: Pico W on the Joy-IT Explorer Board (RB-P-XPLR) --------------
 // Board-owned pins (do not reuse): GP0 DHT11, GP1 RGB LEDs, GP2/3/6/17 TFT,
@@ -18,7 +18,7 @@ constexpr unsigned dht11_board = 0;      // DHT11 soldered on the Joy-IT Explore
 constexpr unsigned soil_adc = 26;        // ADC0, Grove CAPACITIVE soil moisture (yellow wire)
 constexpr unsigned grow_light = 21;      // PWM -> gate of IRLZ44N (low-side)
 constexpr unsigned buzzer = 27;          // on-board buzzer (passive, PWM tone)
-constexpr unsigned status_leds = 1;      // on-board RGB LEDs, WS2812-style
+constexpr unsigned status_leds = 1;      // four on-board WS2812 RGB LEDs, DIN
 constexpr unsigned i2c_sda = 4;          // Si1151 (Grove sunlight sensor)
 constexpr unsigned i2c_scl = 5;
 constexpr unsigned tft_bl = 2;
@@ -36,7 +36,7 @@ constexpr int tft_height = 128;
 
 // ---- Timing -----------------------------------------------------------------
 constexpr std::uint32_t tick_ms = 50;                 // main-loop tick (Wi-Fi poll, beeps)
-constexpr std::uint32_t sample_interval_ms = 3000;    // sensor sampling
+constexpr std::uint32_t sample_interval_ms = 3000;    // delay after collection before next sample
 constexpr std::uint32_t publish_interval_ms = 20000;  // ThingSpeak free tier: >= 15 s
 constexpr std::uint32_t watchdog_timeout_ms = 8000;
 constexpr unsigned adc_sample_count = 16;
@@ -95,10 +95,10 @@ constexpr std::uint32_t critical_alarm_duration_ms = 4000;
 
 // ---- Status LED brightness --------------------------------------------------
 // LED brightness = how healthy the variable is (0..100 %), scaled to this maximum.
-constexpr int status_led_max_brightness = 70;
+constexpr int status_led_max_brightness = 255;
 // Healthy-sensor LEDs never drop below this score so they stay visibly "alive";
 // set to 0 to let a terrible reading switch its LED fully off.
-constexpr int status_led_min_score = 5;
+constexpr int status_led_min_score = 20;
 
 // ---- Start-up self tests (0 = skip) ------------------------------------------
 constexpr std::uint32_t startup_led_test_ms = 2000;

@@ -13,6 +13,7 @@
 namespace {
 
 // ---- PWM configuration (1 MHz tick) -----------------------------------------
+
 constexpr std::uint16_t grow_wrap = 999;   // 1 kHz, 0.1 % steps
 constexpr std::uint16_t buzzer_wrap = 499; // 2 kHz tone
 
@@ -54,6 +55,7 @@ constexpr Rgb yellow{255, 180, 0};
 constexpr Rgb blue{0, 100, 255};
 constexpr Rgb amber{255, 100, 0};
 constexpr Rgb red{255, 0, 0};
+constexpr Rgb cyan{0, 255, 255};
 constexpr Rgb off{0, 0, 0};
 
 // Colour + brightness (0..100 %) -> WS2812 GRB word.
@@ -86,16 +88,17 @@ int range_score(int value, int zero_low, int ideal_low, int ideal_high, int zero
 int soil_score(int moisture_percent) { return range_score(moisture_percent, 0, 40, 70, 100); }
 int light_score(int light_percent) { return range_score(light_percent, 0, 30, 85, 100); }
 int temperature_score(int tenths_c) { return range_score(tenths_c, 50, 180, 280, 400); }
-int humidity_score(int tenths_percent) { return range_score(tenths_percent, 150, 400, 700, 950); }
 
 // Healthy sensors never go fully dark (configurable floor).
 int led_level(int score) { return std::max(score, plant::status_led_min_score); }
 
-constexpr int fault_brightness = 15;
-constexpr int network_brightness = 45;
+constexpr int fault_brightness = 50;
+constexpr int wifi_brightness = 85;
 
-Rgb current_colours[plant::status_led_count] = {off, off, off, off};
-int current_brightness[plant::status_led_count] = {0, 0, 0, 0};
+// Physical strip order from DIN: temperature, soil, light, Wi-Fi.
+Rgb current_colours[plant::status_led_count] = {blue, green, yellow, cyan};
+int current_brightness[plant::status_led_count] = {
+    100, 100, 100, 100};
 
 }  // namespace
 
@@ -108,6 +111,7 @@ void init() {
     led_sm = pio_claim_unused_sm(led_pio, true);
     const unsigned offset = pio_add_program(led_pio, &ws2812_program);
     ws2812_program_init(led_pio, led_sm, offset, plant::pin::status_leds, 800000.0f, false);
+    sleep_us(80);
 
     push(current_colours, current_brightness);
 }
@@ -119,8 +123,7 @@ void set_grow_light(int duty_percent) {
 }
 
 void test_leds() {
-    const Rgb test[plant::status_led_count] = {
-        {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
+    const Rgb test[plant::status_led_count] = {blue, green, yellow, amber};
     const int brightness[plant::status_led_count] = {100, 100, 100, 100};
     push(test, brightness);
 }
@@ -131,37 +134,43 @@ void clear_leds() {
     push(none, zero);
 }
 
-void update_status(const plant::Sample &s, bool wifi_up, bool mqtt_up, std::uint32_t now_ms) {
-    // LED 0 (green): soil moisture from the capacitive sensor.
-    current_colours[0] = green;
-    current_brightness[0] = led_level(soil_score(s.soil_percent));
+void update_status(const plant::Sample &s, bool wifi_up, std::uint32_t now_ms) {
+    // LED 0 (blue): temperature from the DHT sensors.
+    const bool temperature_ok =
+        s.board_dht_ok && (!plant::external_dht22_enabled || s.dht_ok);
+    if (temperature_ok) {
+        int score = temperature_score(s.board_temperature_tenths_c);
+        if (plant::external_dht22_enabled) {
+            score = (score + temperature_score(s.temperature_tenths_c)) / 2;
+        }
+        current_colours[0] = blue;
+        current_brightness[0] = led_level(score);
+    } else {
+        current_colours[0] = red;
+        current_brightness[0] = fault_brightness;
+    }
 
-    // LED 1 (yellow): sunlight from the Si1151.
-    if (s.light_ok) {
-        current_colours[1] = yellow;
-        current_brightness[1] = led_level(light_score(s.light_percent));
+    // LED 1 (green): soil moisture from the capacitive sensor.
+    if (s.soil_ok) {
+        current_colours[1] = green;
+        current_brightness[1] = led_level(soil_score(s.soil_percent));
     } else {
         current_colours[1] = red;
         current_brightness[1] = fault_brightness;
     }
 
-    // LED 2 (blue): DHT22 air temperature and humidity (average of both scores).
-    if (!plant::external_dht22_enabled) {
-        current_colours[2] = off;
-        current_brightness[2] = 0;
-    } else if (s.dht_ok) {
-        const int temp = temperature_score(s.temperature_tenths_c);
-        const int humidity = humidity_score(s.humidity_tenths);
-        current_colours[2] = blue;
-        current_brightness[2] = led_level((temp + humidity) / 2);
+    // LED 2 (yellow): sunlight from the Si1151.
+    if (s.light_ok) {
+        current_colours[2] = yellow;
+        current_brightness[2] = led_level(light_score(s.light_percent));
     } else {
         current_colours[2] = red;
         current_brightness[2] = fault_brightness;
     }
 
-    // LED 3: network status.
-    current_colours[3] = (wifi_up && mqtt_up) ? green : wifi_up ? amber : red;
-    current_brightness[3] = network_brightness;
+    // LED 3 (cyan): Wi-Fi only; ThingSpeak/MQTT state does not affect this LED.
+    current_colours[3] = wifi_up ? cyan : red;
+    current_brightness[3] = wifi_up ? wifi_brightness : fault_brightness;
 
     push(current_colours, current_brightness);
 

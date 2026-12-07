@@ -15,6 +15,7 @@ struct Sample {
     std::uint16_t board_humidity_tenths = 0;
 
     // Capacitive soil moisture (ADC0)
+    bool soil_ok = false;
     std::uint16_t soil_raw = 0;
     int soil_percent = 0;
 

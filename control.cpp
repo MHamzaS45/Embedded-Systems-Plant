@@ -79,3 +79,4 @@ const char *light_status(int p) {
     return "OK";
 }
 }  // namespace plant::control
+

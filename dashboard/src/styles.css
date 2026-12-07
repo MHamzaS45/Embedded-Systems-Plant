@@ -138,6 +138,10 @@ h2 { margin-top: 6px; color: #2b3b30; font: 700 15px/1.25 'Manrope', sans-serif;
 .range-tabs { display: flex; gap: 2px; padding: 3px; background: #f5f6f2; border-radius: 7px; }
 .range-tabs button { padding: 6px 8px; border: 0; background: transparent; color: #899188; border-radius: 5px; font-size: 9px; cursor: pointer; white-space: nowrap; }
 .range-tabs button.active { color: #41694a; background: white; box-shadow: 0 1px 3px #1c362212; }
+.trend-actions { display: flex; align-items: center; gap: 7px; }
+.export-button { display: flex; align-items: center; gap: 5px; padding: 7px 8px; border: 1px solid #e8ece5; border-radius: 6px; background: white; color: #55725a; font-size: 9px; white-space: nowrap; cursor: pointer; }
+.export-button:hover:not(:disabled) { background: #f3f7f0; }
+.export-button:disabled { color: #a4aaa2; cursor: not-allowed; }
 .chart-legend { display: flex; align-items: center; gap: 17px; margin: 22px 0 3px 4px; }
 .chart-legend > span:not(.legend-unit) { display: flex; align-items: center; gap: 6px; color: #727d73; font-size: 9px; }
 .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
@@ -258,6 +262,7 @@ h2 { margin-top: 6px; color: #2b3b30; font: 700 15px/1.25 'Manrope', sans-serif;
   .content-grid { grid-template-columns: 1fr; gap: 11px; }
   .trend-panel, .alert-panel { min-height: auto; padding: 16px 14px 12px; }
   .trend-panel { min-height: 330px; }
+  .trend-actions { flex-wrap: wrap; justify-content: flex-end; }
   .chart-wrap { height: 190px; }
   .range-tabs button { padding: 6px 7px; font-size: 8px; }
   .alert-panel { min-height: 275px; }

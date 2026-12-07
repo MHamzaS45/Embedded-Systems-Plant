@@ -1,4 +1,8 @@
 {
+    "files.associations": {
+        "*.cmake": "cmake",
+        "CMakeLists.txt": "cmake"
+    },
     "cmake.showSystemKits": false,
     "cmake.options.statusBarVisibility": "hidden",
     "cmake.options.advanced": {

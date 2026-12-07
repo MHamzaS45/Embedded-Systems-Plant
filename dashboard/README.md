@@ -1,23 +1,6 @@
 # Verdant Plant Station Dashboard
 
-A responsive React dashboard for the Raspberry Pi Pico W plant station. The firmware publishes sensor data to ThingSpeak over MQTT; this dashboard reads the channel's JSON feed and refreshes it every 20 seconds.
-
-## Telemetry mapping
-
-The dashboard follows the firmware's ThingSpeak field assignments:
-
-| Field | Reading | Source |
-| --- | --- | --- |
-| 1 | Air temperature, °C | External DHT22 (GP22) |
-| 2 | Relative humidity, % | External DHT22 (GP22) |
-| 3 | Soil moisture, % | Capacitive probe (ADC0) |
-| 4 | Light level, % | Si1151 |
-| 5 | Board temperature, °C | On-board DHT11 (GP0) |
-| 6 | Board relative humidity, % | On-board DHT11 (GP0) |
-| 7 | Grow-light duty, % | PWM output |
-| 8 | Alert bit mask | Firmware control state |
-
-Alert bits: `1` dry soil, `2` low light, `4` low temperature, `8` wet soil, and `16` sensor fault. The firmware combines DHT22 and light-sensor failures into the sensor-fault bit. Raw ADC values and Wi-Fi/MQTT connection state are not published in the channel fields, so the dashboard does not present them as available measurements.
+A React dashboard that reads live samples directly from the Raspberry Pi Pico W over the local Wi-Fi network. The Pico W exposes the latest sensor sample at `http://<device-ip>/api/readings`; the dashboard does not use ThingSpeak as its live data source.
 
 ## Run locally
 
@@ -28,29 +11,38 @@ cd dashboard
 npm ci
 ```
 
-Create `.env.local` in this directory:
+After flashing the firmware and connecting the Pico W to Wi-Fi, open its USB serial output at 115200 baud and note the line:
 
-```dotenv
-VITE_THINGSPEAK_CHANNEL_ID=your_channel_id
+```text
+Direct sensor API: http://192.168.1.50/api/readings
 ```
 
-For a public ThingSpeak channel, the channel ID is sufficient. Start the dashboard:
+Create `dashboard/.env.local` with the device's base URL (do not include `/api/readings`):
+
+```dotenv
+VITE_SENSOR_DEVICE_URL=http://192.168.1.50
+```
+
+Start the dashboard:
 
 ```sh
 npm run dev
 ```
 
-Without a channel configured the UI uses clearly labeled preview data. With a channel configured, an unavailable or empty feed is reported instead of being replaced with sample readings.
+Keep the Pico W and the browser on the same local network. The firmware returns read-only sensor JSON with CORS headers; no Node API proxy, ThingSpeak channel, API key, or MQTT credentials are needed by the dashboard. If the browser asks for local network access, allow it. Reserve the Pico W's DHCP address in the router or update `.env.local` if its address changes.
 
-## Deploy
+The browser polls the Pico W every 3 seconds, records each distinct sample in local storage (up to 10,000 readings per device), and provides CSV export for the selected chart range. Preview data is shown only when `VITE_SENSOR_DEVICE_URL` is unset; it is never exported as sensor data.
 
-Build the static site with `npm run build`; the production assets are written to `dashboard/dist/`. Deploy this directory to any static host that serves an SPA (for example, Vercel, Netlify, or Cloudflare Pages), with the project root set to `dashboard/`. Add `VITE_THINGSPEAK_CHANNEL_ID` to the host's build environment and rebuild after changing it.
+The HTTP endpoint is read-only and unauthenticated for use on a trusted local network. Any device on that network can read sensor measurements. Do not expose port 80 to the public internet. A dashboard hosted over HTTPS cannot directly fetch the Pico W's plain-HTTP endpoint due to browser mixed-content restrictions; use the local Vite HTTP dashboard or a trusted HTTPS proxy.
 
-For a private ThingSpeak channel, a `VITE_THINGSPEAK_READ_API_KEY` can be used, but Vite embeds all `VITE_` values in public browser assets. Use only a read-only key and assume it is public. For stronger protection, provide a same-origin server-side proxy as `VITE_SENSOR_FEED_URL`; it should return the ThingSpeak `feeds.json` response shape and keep the read key in a server-only environment variable. Do not put MQTT publish credentials, Wi-Fi credentials, or a ThingSpeak write key in the dashboard.
+## Direct sensor response
+
+`GET /api/readings` returns the latest completed sample, including DHT22 and board DHT11 values, calibrated and raw soil/light readings, grow-light duty, alerts, sample timing, and Wi-Fi/MQTT state. A `503` response means the firmware has not completed its first sample yet. The dashboard reports unreachable devices and retains its last successful local history.
 
 ## Quality checks
 
 ```sh
 npm run lint
 npm run build
+node --test tests/*.test.js
 ```

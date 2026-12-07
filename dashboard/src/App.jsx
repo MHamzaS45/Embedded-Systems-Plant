@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FEED_INTERVAL_MS,
-  fetchThingSpeakFeeds,
-  getFeedConfiguration,
-} from './services/thingSpeak.js';
+  fetchSensorSample,
+  getSensorDeviceConfiguration,
+} from './services/sensorDevice.js';
+import {
+  loadSensorHistory,
+  mergeSensorHistory,
+  saveSensorHistory,
+} from './services/sensorHistory.js';
+import { serializeSensorCsv } from './services/sensorCsv.js';
+
+const FEED_TIMEOUT_MS = 15_000;
 
 const ALERTS = [
   { bit: 1, label: 'Soil moisture is low', detail: 'Below the 30% dry threshold.' },
@@ -49,6 +57,7 @@ function Icon({ name, size = 20 }) {
     activity: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
     alert: <><path d="m10.3 3.9-8.1 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.8-3.1l-8.1-14a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 4h.01" /></>,
     refresh: <><path d="M20 7v5h-5" /><path d="M4 17v-5h5" /><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2" /></>,
+    download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>,
     arrow: <><path d="M7 17 17 7M7 7h10v10" /></>,
     wifi: <><path d="M5 12.55a11 11 0 0 1 14.08 0" /><path d="M1.42 9a16 16 0 0 1 21.16 0" /><path d="M8.53 16.11a6 6 0 0 1 6.95 0" /><path d="M12 20h.01" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -212,36 +221,65 @@ function SensorChart({ data, range }) {
 }
 
 function App() {
-  const config = useMemo(() => getFeedConfiguration(), []);
+  const config = useMemo(() => getSensorDeviceConfiguration(), []);
   const demo = !config.configured;
   const [feeds, setFeeds] = useState(() => demo ? makePreviewFeeds() : []);
+  const feedsRef = useRef(feeds);
   const [feedError, setFeedError] = useState('');
   const [loading, setLoading] = useState(false);
   const [lastChecked, setLastChecked] = useState(null);
   const [range, setRange] = useState('24h');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [historyReady, setHistoryReady] = useState(demo);
 
   useEffect(() => {
-    if (!config.configured) return undefined;
+    if (demo) return undefined;
+
+    try {
+      const savedFeeds = loadSensorHistory(config.historyKey);
+      feedsRef.current = savedFeeds;
+      setFeeds(savedFeeds);
+    } catch (error) {
+      setFeedError(`Could not load saved sensor history: ${error.message}`);
+    } finally {
+      setHistoryReady(true);
+    }
+    return undefined;
+  }, [config.historyKey, demo]);
+
+  useEffect(() => {
+    if (!config.configured || !historyReady) return undefined;
 
     let active = true;
     let controller;
+    let timeoutId;
     let inFlight = false;
 
     const updateFeeds = async () => {
       if (inFlight) return;
       inFlight = true;
       controller = new AbortController();
+      timeoutId = window.setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
       setLoading(true);
       try {
-        const nextFeeds = await fetchThingSpeakFeeds(config, controller.signal);
+        const nextSample = await fetchSensorSample(config, controller.signal);
         if (!active) return;
+        const nextFeeds = mergeSensorHistory(feedsRef.current, nextSample);
+        feedsRef.current = nextFeeds;
         setFeeds(nextFeeds);
-        setFeedError('');
+        try {
+          saveSensorHistory(config.historyKey, nextFeeds);
+          setFeedError('');
+        } catch (error) {
+          setFeedError(`Live readings arrived but could not be saved in this browser: ${error.message}`);
+        }
       } catch (error) {
-        if (!active || error.name === 'AbortError') return;
-        setFeedError(error.message || 'Could not load sensor data.');
+        if (!active) return;
+        setFeedError(error.name === 'AbortError'
+          ? 'Sensor feed request timed out.'
+          : error.message || 'Could not load sensor data.');
       } finally {
+        window.clearTimeout(timeoutId);
         if (active) {
           setLastChecked(Date.now());
           setLoading(false);
@@ -255,9 +293,10 @@ function App() {
     return () => {
       active = false;
       controller?.abort();
+      window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
     };
-  }, [config, refreshKey]);
+  }, [config, historyReady, refreshKey]);
 
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
   const latest = feeds.at(-1) ?? null;
@@ -268,6 +307,21 @@ function App() {
     const cutoff = (referenceTime ?? latest?.timestamp ?? 0) - selectedRange.duration;
     return feeds.filter((feed) => feed.timestamp >= cutoff);
   }, [feeds, latest?.timestamp, referenceTime, selectedRange.duration]);
+  const downloadCsv = useCallback(() => {
+    if (demo || !visibleFeeds.length) return;
+
+    const blob = new Blob([`\uFEFF${serializeSensorCsv(visibleFeeds)}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `plant-readings-${range}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [demo, range, visibleFeeds]);
 
   const activeAlerts = latest
     ? ALERTS.filter((alert) => (latest.alerts & alert.bit) !== 0)
@@ -348,7 +402,7 @@ function App() {
           {demo && (
             <div className="notice preview-notice" role="status">
               <span className="notice-icon"><Icon name="activity" size={17} /></span>
-              <div><strong>Preview data</strong><span>Connect a ThingSpeak channel to see live readings. Add <code>VITE_THINGSPEAK_CHANNEL_ID</code> to <code>.env.local</code>.</span></div>
+              <div><strong>Preview data</strong><span>Set <code>VITE_SENSOR_DEVICE_URL</code> in <code>dashboard/.env.local</code> to the Pico W's LAN URL to read its sensors directly.</span></div>
               <span className="preview-tag">DEMO</span>
             </div>
           )}
@@ -362,7 +416,7 @@ function App() {
           {!demo && !feedError && !feeds.length && !loading && (
             <div className="notice preview-notice" role="status">
               <span className="notice-icon"><Icon name="clock" size={17} /></span>
-              <div><strong>Waiting for the first reading</strong><span>Check that the Pico W is publishing to this ThingSpeak channel.</span></div>
+              <div><strong>Waiting for the first reading</strong><span>Check that the Pico W is online and the configured device URL is correct.</span></div>
             </div>
           )}
 
@@ -415,19 +469,24 @@ function App() {
                 <div>
                   <div className="panel-kicker">SENSOR HISTORY</div>
                   <h2>Environmental trends</h2>
-                  <p>Moisture and light from the latest channel samples</p>
+                  <p>Direct sensor samples recorded by this browser</p>
                 </div>
-                <div className="range-tabs" role="group" aria-label="Trend time range">
-                  {ranges.map((item) => (
-                    <button
-                      className={range === item.value ? 'active' : ''}
-                      key={item.value}
-                      onClick={() => setRange(item.value)}
-                      aria-pressed={range === item.value}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                <div className="trend-actions">
+                  <div className="range-tabs" role="group" aria-label="Trend time range">
+                    {ranges.map((item) => (
+                      <button
+                        className={range === item.value ? 'active' : ''}
+                        key={item.value}
+                        onClick={() => setRange(item.value)}
+                        aria-pressed={range === item.value}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button className="export-button" onClick={downloadCsv} disabled={demo || !visibleFeeds.length}>
+                    <Icon name="download" size={14} /> Export CSV
+                  </button>
                 </div>
               </div>
               <div className="chart-legend">
@@ -442,7 +501,7 @@ function App() {
                   <div className="empty-chart"><Icon name="activity" size={22} /><span>No samples in this time range.</span></div>
                 )}
               </div>
-              <div className="chart-footnote"><span><Icon name="clock" size={14} />Updates every 20 seconds</span><span>{visibleFeeds.length} samples shown</span></div>
+              <div className="chart-footnote"><span><Icon name="clock" size={14} />Reads Pico W every {FEED_INTERVAL_MS / 1000}s · saved locally</span><span>{visibleFeeds.length} samples shown</span></div>
             </article>
 
             <article className="panel alert-panel" id="conditions">
@@ -496,18 +555,18 @@ function App() {
               </div>
               <div className="channel-item">
                 <span className="channel-icon soil"><Icon name="drop" size={18} /></span>
-                <div className="channel-copy"><strong>Soil moisture</strong><span>Capacitive probe · ADC0</span></div>
+                <div className="channel-copy"><strong>Soil moisture</strong><span>ADC0 · {latest?.soilRaw == null ? 'raw unavailable' : `${latest.soilRaw} raw`}</span></div>
                 <div className="channel-reading"><b>{latest?.soil == null ? '--' : `${latest.soil}%`}</b><span>Calibrated percentage</span></div>
                 <span className={`channel-state ${latest?.soil == null ? 'muted' : 'ok'}`}><i />{latest?.soil == null ? 'No data' : 'Reporting'}</span>
               </div>
               <div className="channel-item">
                 <span className="channel-icon light"><Icon name="sun" size={18} /></span>
-                <div className="channel-copy"><strong>Ambient light</strong><span>Si1151 · I²C GP4/5</span></div>
+                <div className="channel-copy"><strong>Ambient light</strong><span>Si1151 · {latest?.lightRaw == null ? 'raw unavailable' : `${latest.lightRaw} raw`}</span></div>
                 <div className="channel-reading"><b>{latest?.light == null ? '--' : `${latest.light}%`}</b><span>Calibrated percentage</span></div>
                 <span className={`channel-state ${latest?.light == null ? 'muted' : 'ok'}`}><i />{latest?.light == null ? 'No data' : 'Reporting'}</span>
               </div>
             </div>
-            <div className="channel-footer"><span><Icon name="wifi" size={15} />ThingSpeak telemetry</span><span>Feed poll {FEED_INTERVAL_MS / 1000}s · firmware publish 20s</span></div>
+            <div className="channel-footer"><span><Icon name="wifi" size={15} />Pico W direct sensor API</span><span>{latest ? `Wi-Fi ${latest.wifiConnected ? 'connected' : 'offline'} · MQTT ${latest.mqttConnected ? 'connected' : 'offline'}` : `Polls every ${FEED_INTERVAL_MS / 1000}s`}</span></div>
           </section>
 
           <footer className="page-footer">
