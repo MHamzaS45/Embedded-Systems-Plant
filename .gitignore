@@ -2,6 +2,7 @@ secrets.hpp
 build/
 dashboard/node_modules/
 dashboard/dist/
+pimoroni-pico/
 
 *.env
 .env
