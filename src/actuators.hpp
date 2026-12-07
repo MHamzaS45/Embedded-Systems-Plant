@@ -3,7 +3,7 @@
 
 #include "plant_types.hpp"
 
-// Grow light (PWM -> N-MOSFET), buzzer alarm (PWM tone) and the 4 on-board RGB LEDs.
+// Addressable grow-light strip, buzzer alarm (PWM tone) and the 4 on-board RGB LEDs.
 //   LED0 blue   = temperature (DHT11 + enabled DHT22), brighter = healthier
 //   LED1 green  = soil moisture (capacitive sensor), brighter = healthier
 //   LED2 yellow = sunlight (Si1151), brighter = healthier
@@ -13,8 +13,8 @@ namespace actuators {
 
 void init();
 
-// 0..100 %. Output is OFF at boot until the first call.
-void set_grow_light(int duty_percent);
+// 0..100 % brightness. Output is OFF at boot until enabled.
+void set_grow_light(int brightness_percent);
 
 // Update LED brightness and check critical sensor conditions.
 // Call once after evaluating a new sensor sample.

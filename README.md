@@ -5,6 +5,9 @@ Members: Hamza Sahqani, Kashif Mazhar
 
 A Raspberry Pi Pico W plant-monitoring system that measures soil moisture, ambient light, temperature, and humidity; controls a grow light; reports faults and alarms; presents readings on a local TFT and web dashboard; and optionally publishes telemetry to ThingSpeak through MQTT.
 
+Video Demonstration: https://drive.google.com/file/d/1mrJaNozuh8LTJdL9Q9zhuxfYTTJyJ-4u/view?usp=drivesdk
+
+
 <p align="center">
   <img src="image-1.png" alt="Smart Plant Care Station system overview" width="800">
 </p>
@@ -43,7 +46,7 @@ The system provides:
 
 - live environmental monitoring;
 - calibrated soil-moisture and light measurements;
-- automatic PWM grow-light control;
+- automatic addressable grow-light control when measured luminosity falls below 5%;
 - local TFT status display;
 - visual status indicators and audible alarms;
 - a browser dashboard available over the local network; and
@@ -72,7 +75,7 @@ The implementation separates hardware-independent control logic from board-speci
 | Ambient light | Si1151 sunlight sensor over I2C0 / GP4 and GP5 |
 | Plant temperature and humidity | External DHT22 on GP22, when enabled |
 | Board temperature and humidity | DHT11 module on the Explorer Board / GP0 |
-| Grow light (CUT) | PWM output to an IRLZ44N N-MOSFET gate on GP21 |
+| Grow light | 60-pixel WS2813 strip, data on GP21; on below 5% measured luminosity |
 | Local display | 160 x 128 ST7735 TFT over SPI0 |
 | Status display | Four GP1 WS2812 RGB LEDs |
 | Audio alarm | Passive buzzer on GP27 |
@@ -98,14 +101,14 @@ The implementation separates hardware-independent control logic from board-speci
 - External DHT22 temperature and humidity sensor on GP22
 - 4.7-10 kOhm pull-up resistor for the external DHT22 data line
 
-> Never energize the grow-light load until the MOSFET, supply polarity, grounds, and PWM wiring have been verified. Use an appropriate external supply for the load and do not power high-current devices from a Pico GPIO pin.
+> Power the 60-pixel strip from a suitably rated external 5 V supply, not the Pico board's 5 V pin. At full white, the strip may draw about 3.6 A. Connect the supply ground to Pico ground, and use a 3.3-to-5 V logic-level shifter on the data line.
 
 ## 5. System Architecture
 
 ```text
                     ┌─────────────────────────┐
  Soil sensor (ADC) ─┤                         │
- Si1151 (I2C)      ─┤                         ├─ PWM ── MOSFET ── Grow light (CUT)
+ Si1151 (I2C)      ─┤                         ├─ GP21 ── WS2813 grow-light strip
 DHT22 / DHT11      ─┤  Raspberry Pi Pico W   │
                     │  Sensor + control logic ├─ GP27 ─ Buzzer
                     │                         ├─ GP1  ─ RGB status LEDs
@@ -125,7 +128,7 @@ The telemetry module serves the latest sample on the local network and independe
 
 ## 6. Pin and Wiring Map
 
-The exact pin assignments are centralized in [plant_config.hpp](plant_config.hpp).
+The exact pin assignments are centralized in [plant_config.hpp](src/plant_config.hpp).
 
 | Interface | Signal | Pico W pin |
 |---|---|---|
@@ -134,10 +137,12 @@ The exact pin assignments are centralized in [plant_config.hpp](plant_config.hpp
 | I2C0 | Si1151 SCL | GP5 |
 | External DHT22 | Temperature/humidity data | GP22 |
 | Board DHT11 | On-board module data | GP0 |
-| Grow light | PWM / MOSFET gate | GP21 |
+| Grow light strip | WS2813 DI | GP21 |
+| Grow light strip | BI | GND (per strip wiring) |
 | Buzzer | Passive buzzer output | GP27 |
 | Status LEDs | WS2812 DIN | GP1 | 
-| TFT | Interface | GP28 |
+| TFT | Chip select / data-command / reset / backlight | GP17 / GP3 / GP6 / GP2 |
+| TFT SPI0 | Clock / MOSI | GP18 / GP19 |
 
 ### Wiring notes
 
@@ -145,7 +150,9 @@ The exact pin assignments are centralized in [plant_config.hpp](plant_config.hpp
 - Do not assign GP0, GP1, GP12, GP13, GP27, GP28, or Explorer Board-owned SPI, button, servo, I2C, and TFT pins to other functions.
 - The external DHT22 is enabled by default. Set `external_dht22_enabled` to `false` if it is not physically connected.
 - The DHT22 data line should use a 4.7-10 kOhm pull-up to 3.3 V when required by the module.
-- GP21 drives the MOSFET gate, not the grow-light load directly.
+- GP0 is used by the board DHT11 and GP1 by its onboard status LEDs; GP21 is the dedicated grow-strip data pin.
+- Power the strip from an external regulated 5 V supply sized for its current draw; tie its ground to Pico ground. Do not feed strip power through the board's 5 V pin.
+- Use a 3.3-to-5 V logic-level shifter between GP21 and strip DI. The Pico GPIO must not power the LEDs.
 - USB CDC is used for firmware serial output because USB UART pins overlap board functions.
 
 ## 7. Software Design
@@ -154,21 +161,21 @@ The firmware is written in C++17 and uses the Raspberry Pi Pico SDK 2.3.1.
 
 | Source file | Responsibility |
 |---|---|
-| [main.cpp](main.cpp) | Main loop, sensor sampling, TFT rendering, watchdog, and scheduling |
-| [control.cpp](control.cpp) | Calibration, hysteresis, grow-light logic, and alert generation |
-| [dht.cpp](dht.cpp) | DHT11/DHT22 bit-banged single-wire communication |
-| [dht_decode.hpp](dht_decode.hpp) | Hardware-independent DHT frame decoding |
-| [si1151.cpp](si1151.cpp) | Si1151 I2C sunlight-sensor reads |
-| [actuators.cpp](actuators.cpp) | MOSFET PWM, WS2812 LEDs, and buzzer alarms |
-| [telemetry.cpp](telemetry.cpp) | Wi-Fi, HTTP API, DNS, and MQTT/ThingSpeak state machine |
-| [plant_config.hpp](plant_config.hpp) | Pins, timing, calibration, thresholds, and alarm constants |
-| [plant_types.hpp](plant_types.hpp) | Shared sensor sample structure |
+| [main.cpp](src/main.cpp) | Main loop, sensor sampling, TFT rendering, watchdog, and scheduling |
+| [control.cpp](src/control.cpp) | Calibration, hysteresis, grow-light logic, and alert generation |
+| [dht.cpp](src/dht.cpp) | DHT11/DHT22 bit-banged single-wire communication |
+| [dht_decode.hpp](src/dht_decode.hpp) | Hardware-independent DHT frame decoding |
+| [si1151.cpp](src/si1151.cpp) | Si1151 I2C sunlight-sensor reads |
+| [actuators.cpp](src/actuators.cpp) | WS2813 grow strip, onboard WS2812 LEDs, and buzzer alarms |
+| [telemetry.cpp](src/telemetry.cpp) | Wi-Fi, HTTP API, DNS, and MQTT/ThingSpeak state machine |
+| [plant_config.hpp](src/plant_config.hpp) | Pins, timing, calibration, thresholds, and alarm constants |
+| [plant_types.hpp](src/plant_types.hpp) | Shared sensor sample structure |
 
 The dashboard is a separate React 19 application in [dashboard/](dashboard/). It polls the Pico W directly, normalizes readings, stores history in browser local storage, and exports selected history as CSV.
 
 ## 8. Control Logic and Thresholds
 
-Default thresholds are defined in [plant_config.hpp](plant_config.hpp). They are starting values and must be recalibrated for the actual sensor and plant.
+Default thresholds are defined in [plant_config.hpp](src/plant_config.hpp). They are starting values and must be recalibrated for the actual sensor and plant.
 
 | Condition | Trigger | Clear condition |
 |---|---|---|
@@ -176,14 +183,16 @@ Default thresholds are defined in [plant_config.hpp](plant_config.hpp). They are
 | Soil too wet | Soil moisture > 85% | Clear below 80% |
 | Light low | Light < 25% | Clear above 35% |
 | Light bright | Light > 90% | Clear below 85% |
+| Grow strip | Turn on below 5% luminosity | Turn off above 8% |
 | Temperature low | Temperature < 10.0 C | Clear above 12.0 C |
 
-Hysteresis prevents repeated alert changes near a threshold. The grow light:
+Hysteresis prevents repeated alert changes in the sensor alerts. The grow light:
 
-- starts with a minimum 60-second on/off transition interval;
-- is set to 80% PWM when light is low and not bright;
-- switches off immediately if the light sensor fails; and
-- remains off while sensor validity is unknown.
+- turns on immediately when measured luminosity is below 5%;
+- stays on until luminosity rises above 8%, or switches off immediately if the light sensor fails; and
+- uses 25% strip brightness to limit current draw.
+
+The separate low-light alert still triggers below 25% and clears above 35%. Keep the Si1151 shielded from direct grow-strip light to avoid feedback.
 
 The alert bit-mask is:
 
@@ -203,7 +212,7 @@ The Pico W hosts a read-only JSON endpoint:
 GET http://<device-ip>/api/readings
 ```
 
-The endpoint returns sensor validity, raw and calibrated values, grow-light duty, alert bits, sample identifiers, timestamps, and Wi-Fi/MQTT status. It also provides CORS headers for a trusted local browser application.
+The endpoint returns sensor validity, raw and calibrated values, grow-strip brightness, alert bits, sample identifiers, timestamps, and Wi-Fi/MQTT status. It also provides CORS headers for a trusted local browser application.
 
 Dashboard setup:
 
@@ -267,15 +276,16 @@ The dashboard does not depend on ThingSpeak. It reads live measurements directly
 
 ```text
 .
-|-- main.cpp                  # Firmware entry point and UI
-|-- control.cpp / .hpp        # Pure control logic
-|-- dht.cpp / .hpp            # DHT11/DHT22 hardware driver
-|-- dht_decode.hpp            # PC-testable DHT decoder
-|-- si1151.cpp / .hpp         # Sunlight sensor
-|-- actuators.cpp / .hpp      # Grow light, LEDs, and buzzer
-|-- telemetry.cpp / .hpp      # Wi-Fi, HTTP API, and MQTT
-|-- plant_config.hpp          # Pins, timing, thresholds, and calibration
-|-- plant_types.hpp           # Shared sample structure
+|-- src/
+|   |-- main.cpp              # Firmware entry point and UI
+|   |-- control.cpp / .hpp    # Pure control logic
+|   |-- dht.cpp / .hpp        # DHT11/DHT22 hardware driver
+|   |-- dht_decode.hpp        # PC-testable DHT decoder
+|   |-- si1151.cpp / .hpp     # Sunlight sensor
+|   |-- actuators.cpp / .hpp  # Grow light, LEDs, and buzzer
+|   |-- telemetry.cpp / .hpp  # Wi-Fi, HTTP API, and MQTT
+|   |-- plant_config.hpp      # Pins, timing, thresholds, and calibration
+|   `-- plant_types.hpp       # Shared sample structure
 |-- secrets.hpp.example       # Credential template
 |-- CMakeLists.txt            # Firmware build targets
 |-- tests/                   # Host-side C++ unit tests
@@ -336,7 +346,7 @@ The firmware uses USB serial at 115200 baud.
 
 ## 13. Configuration
 
-Edit [plant_config.hpp](plant_config.hpp) for pin, timing, threshold, and calibration changes. Sensor raw counts must be replaced with values obtained from the real hardware:
+Edit [plant_config.hpp](src/plant_config.hpp) for pin, timing, threshold, and calibration changes. Sensor raw counts must be replaced with values obtained from the real hardware:
 
 ```cpp
 inline constexpr Calibration calibration{
@@ -376,14 +386,14 @@ For no external DHT22, set `external_dht22_enabled = false`. The onboard DHT11 r
 Build and run the hardware-independent control tests:
 
 ```powershell
-g++ -std=c++17 -I. tests/test_control.cpp control.cpp -o build/test_control.exe
+g++ -std=c++17 -Isrc tests/test_control.cpp src/control.cpp -o build/test_control.exe
 .\build\test_control.exe
 ```
 
 Build and run the DHT frame-decoding test:
 
 ```powershell
-g++ -std=c++17 -I. tests/test_dht_decode.cpp -o build/test_dht_decode.exe
+g++ -std=c++17 -Isrc tests/test_dht_decode.cpp -o build/test_dht_decode.exe
 .\build\test_dht_decode.exe
 ```
 
@@ -392,8 +402,7 @@ The control tests cover:
 - two-point calibration math;
 - clamping and inverted ranges;
 - soil hysteresis;
-- grow-light minimum on/off time;
-- grow-light hysteresis;
+- grow-light trigger boundary and sensor-fault behavior;
 - sensor-fault fail-safe behavior;
 - temperature alerts; and
 - alert bit-mask generation.
@@ -427,19 +436,19 @@ The following items require physical hardware and measured values; they cannot b
 |---|---|
 | TFT orientation and colour | Verify 160 x 128 landscape layout and RGB colours. Adjust the ST7735 MADCTL/INVON initialization if necessary. |
 | RGB LED colours | Confirm the first four LEDs are red/green/blue/white during the startup test and that the module switch is ON. |
-| WS2812 format | Confirm GRB and 800 kHz operation. If colours are reversed, update the LED packing in [actuators.cpp](actuators.cpp). |
+| WS2812 format | Confirm GRB and 800 kHz operation. If colours are reversed, update the LED packing in [actuators.cpp](src/actuators.cpp). |
 | Si1151 | Confirm register reads and I2C communication; measure dark and bright endpoints. |
 | Soil sensor | Measure dry-air and wet-reference raw values; test several intermediate soil conditions. |
-| Grow light | Verify PWM operation, MOSFET heating, ground continuity, and the external load supply at low duty. |
+| Grow light | Verify WS2813 colors, GP21 data level shifting, external 5 V supply, and common ground. |
 | DHT sensors | Compare serial readings against a calibrated reference and verify pull-up requirements. |
 | Wi-Fi | Test on a 2.4 GHz WPA2-Personal network; reserve the Pico W DHCP address or update the dashboard environment file. |
 | Watchdog | Disconnect sensors or network services and confirm recovery from failure states. |
 
-Current calibration values in [plant_config.hpp](plant_config.hpp) are placeholders. Hardware-specific measurements must replace them before the system is considered calibrated.
+Current calibration values in [plant_config.hpp](src/plant_config.hpp) are placeholders. Hardware-specific measurements must replace them before the system is considered calibrated.
 
 ## 17. Safety and Security
 
-- The HTTP sensor API is unauthenticated and intended only for a trusted local network.
+- The HTTP sensor API is unauthenticated and intended only for a trusted local network. (Not HTTPs obviously)
 - Do not expose port 80 to the public internet.
 - The local dashboard should be served over local HTTP because browser mixed-content rules prevent an HTTPS page from reading a plain-HTTP Pico W endpoint.
 - MQTT uses plain TCP on port 1883 in this build. Wi-Fi credentials and MQTT credentials travel without application-level TLS.
@@ -454,7 +463,7 @@ Current calibration values in [plant_config.hpp](plant_config.hpp) are placehold
 - The direct HTTP API is unauthenticated and has no public-network protection.
 - MQTT uses plain text and is therefore unsuitable for untrusted networks.
 - Browser live data is stored locally rather than in a database.
-- HTTPS dashboards cannot directly access the Pico W's plain-HTTP API.
+- HTTP dashboards cannot directly access the Pico W's plain-HTTP API without a stable connection.
 - TFT and LED electrical behavior must be verified after final assembly.
 - ThingSpeak may reject updates or retain the previous field if the MQTT update interval is too short or a sensor read fails.
 

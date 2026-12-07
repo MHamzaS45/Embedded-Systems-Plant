@@ -529,6 +529,7 @@ function App() {
                 <span className="threshold-title">CONTROL THRESHOLDS</span>
                 <div><span>Dry soil</span><strong>&lt; 30%</strong></div>
                 <div><span>Low light</span><strong>&lt; 25%</strong></div>
+                <div><span>Grow light on / clear</span><strong>&lt; 5% / &gt; 8%</strong></div>
                 <div><span>Low air temperature</span><strong>&lt; 10°C</strong></div>
               </div>
               {sensorFault && <p className="fault-note">The firmware combines air and light sensor failures into one fault bit; check both sensor channels.</p>}

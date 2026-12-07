@@ -26,7 +26,7 @@ int raw_to_percent(std::uint16_t raw, std::uint16_t raw_at_zero,
     return std::clamp(static_cast<int>(numerator / denominator), 0, 100);
 }
 
-void evaluate(State &s, Sample &x, std::uint32_t now_ms) {
+void evaluate(State &s, Sample &x) {
     const auto &t = thresholds;
 
     update_low(s.soil_dry, x.soil_percent, t.soil_dry_percent, t.soil_dry_clear_percent);
@@ -43,19 +43,16 @@ void evaluate(State &s, Sample &x, std::uint32_t now_ms) {
                    t.temp_low_clear_tenths_c);
     }
 
-    // Grow light: wanted when light is low and not bright. Fail-safe OFF when
-    // the light sensor is faulty. Changes respect the minimum on/off time.
-    const bool wanted = x.light_ok && s.light_low && !s.light_bright;
-    if (!s.grow_initialised) {
-        s.grow_on = wanted;
-        s.grow_changed_ms = now_ms;
-        s.grow_initialised = true;
-    } else if (wanted != s.grow_on &&
-               (now_ms - s.grow_changed_ms >= grow_min_state_ms || !x.light_ok)) {
-        s.grow_on = wanted;
-        s.grow_changed_ms = now_ms;
+    // Keep a small clear band to prevent the strip from flickering at the threshold.
+    if (!x.light_ok) {
+        s.grow_on = false;
+    } else if (!s.grow_on && x.light_percent < grow_light_trigger_percent) {
+        s.grow_on = true;
+    } else if (s.grow_on && x.light_percent > grow_light_clear_percent) {
+        s.grow_on = false;
     }
-    x.grow_duty_percent = s.grow_on ? grow_light_duty_percent : 0;
+    x.grow_duty_percent =
+        s.grow_on ? grow_light_brightness_percent : 0;
 
     std::uint8_t mask = 0;
     if (s.soil_dry) mask |= alert_soil_dry;

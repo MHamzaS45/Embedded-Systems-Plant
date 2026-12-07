@@ -29,15 +29,17 @@ include(drivers/st7735/st7735)
 include(libraries/pico_graphics/pico_graphics)
 
 add_executable(plant_station
-    main.cpp
-    control.cpp
-    dht.cpp
-    si1151.cpp
-    actuators.cpp
-    telemetry.cpp)
+    src/main.cpp
+    src/control.cpp
+    src/dht.cpp
+    src/si1151.cpp
+    src/actuators.cpp
+    src/telemetry.cpp)
 
 pico_generate_pio_header(plant_station ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
-target_include_directories(plant_station PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(plant_station PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/src)
 
 target_link_libraries(plant_station
     pico_stdlib
@@ -46,9 +48,11 @@ target_link_libraries(plant_station
     pico_lwip_mqtt
     st7735 pico_graphics)
     
-add_executable(led_test led_test.cpp)
+add_executable(led_test src/led_test.cpp)
 pico_generate_pio_header(led_test ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
-target_include_directories(led_test PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(led_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/src)
 target_link_libraries(led_test pico_stdlib hardware_pio pico_cyw43_arch_lwip_poll)
 pico_enable_stdio_usb(led_test 1)
 pico_enable_stdio_uart(led_test 0)

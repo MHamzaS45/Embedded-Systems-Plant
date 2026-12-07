@@ -14,7 +14,6 @@ namespace {
 
 // ---- PWM configuration (1 MHz tick) -----------------------------------------
 
-constexpr std::uint16_t grow_wrap = 999;   // 1 kHz, 0.1 % steps
 constexpr std::uint16_t buzzer_wrap = 499; // 2 kHz tone
 
 void pwm_pin_init(unsigned pin, std::uint16_t wrap) {
@@ -47,6 +46,8 @@ void stop_alarm() {
 // ---- WS2812 RGB LEDs ----------------------------------------------------------
 PIO led_pio = pio0;  // pio1 belongs to the CYW43 Wi-Fi driver
 int led_sm = -1;
+int grow_light_sm = -1;
+int grow_light_brightness = -1;
 
 struct Rgb { std::uint8_t r, g, b; };
 
@@ -67,6 +68,12 @@ std::uint32_t pack(Rgb colour, int brightness) {
     return (g << 24) | (r << 16) | (b << 8);
 }
 
+std::uint32_t pack_white(int brightness) {
+    const std::uint32_t level =
+        static_cast<std::uint32_t>(clamp_percent(brightness) * 255 / 100);
+    return (level << 24) | (level << 16) | (level << 8);
+}
+
 void push(const Rgb (&colours)[plant::status_led_count],
           const int (&brightness)[plant::status_led_count]) {
     if (led_sm < 0) return;
@@ -74,6 +81,15 @@ void push(const Rgb (&colours)[plant::status_led_count],
         pio_sm_put_blocking(led_pio, led_sm, pack(colours[i], brightness[i]));
     }
     sleep_us(500);  // let the four LED frames finish / latch
+}
+
+void push_grow_light(int brightness) {
+    if (grow_light_sm < 0) return;
+    const std::uint32_t pixel = pack_white(brightness);
+    for (unsigned i = 0; i < plant::grow_light_pixel_count; ++i) {
+        pio_sm_put_blocking(led_pio, grow_light_sm, pixel);
+    }
+    sleep_us(350);  // WS2813 reset/latch interval
 }
 
 // ---- "How good is this reading?" scores (0..100) -------------------------------
@@ -105,21 +121,26 @@ int current_brightness[plant::status_led_count] = {
 namespace actuators {
 
 void init() {
-    pwm_pin_init(plant::pin::grow_light, grow_wrap);  // starts OFF
     pwm_pin_init(plant::pin::buzzer, buzzer_wrap);
 
     led_sm = pio_claim_unused_sm(led_pio, true);
     const unsigned offset = pio_add_program(led_pio, &ws2812_program);
     ws2812_program_init(led_pio, led_sm, offset, plant::pin::status_leds, 800000.0f, false);
+    grow_light_sm = pio_claim_unused_sm(led_pio, true);
+    ws2812_program_init(led_pio, grow_light_sm, offset, plant::pin::grow_light_data,
+                        800000.0f, false);
     sleep_us(80);
 
     push(current_colours, current_brightness);
+    push_grow_light(0);
+    grow_light_brightness = 0;
 }
 
-void set_grow_light(int duty_percent) {
-    duty_percent = clamp_percent(duty_percent);
-    pwm_set_gpio_level(plant::pin::grow_light,
-                       static_cast<std::uint16_t>((grow_wrap + 1) * duty_percent / 100));
+void set_grow_light(int brightness_percent) {
+    brightness_percent = clamp_percent(brightness_percent);
+    if (brightness_percent == grow_light_brightness) return;
+    push_grow_light(brightness_percent);
+    grow_light_brightness = brightness_percent;
 }
 
 void test_leds() {

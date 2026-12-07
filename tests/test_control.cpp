@@ -1,4 +1,4 @@
-// Host-side unit test: g++ -std=c++17 -I. tests/test_control.cpp control.cpp -o /tmp/t && /tmp/t
+// Host-side unit test: g++ -std=c++17 -Isrc tests/test_control.cpp src/control.cpp -o build/test_control.exe
 #include <cassert>
 #include <cstdio>
 
@@ -26,34 +26,36 @@ int main() {
 
     // soil hysteresis
     State st; Sample s = make(50, 60, 200);
-    evaluate(st, s, 0);        assert(!(s.alert_mask & alert_soil_dry));
-    s = make(29, 60, 200); evaluate(st, s, 1000); assert(s.alert_mask & alert_soil_dry);
-    s = make(33, 60, 200); evaluate(st, s, 2000); assert(s.alert_mask & alert_soil_dry);   // still latched
-    s = make(36, 60, 200); evaluate(st, s, 3000); assert(!(s.alert_mask & alert_soil_dry)); // cleared
+    evaluate(st, s);        assert(!(s.alert_mask & alert_soil_dry));
+    s = make(29, 60, 200); evaluate(st, s); assert(s.alert_mask & alert_soil_dry);
+    s = make(33, 60, 200); evaluate(st, s); assert(s.alert_mask & alert_soil_dry);   // still latched
+    s = make(36, 60, 200); evaluate(st, s); assert(!(s.alert_mask & alert_soil_dry)); // cleared
 
-    // grow light: on when dark, but only after min on/off time; off when bright
-    State g; s = make(50, 60, 200); evaluate(g, s, 0); assert(s.grow_duty_percent == 0);
-    s = make(50, 10, 200); evaluate(g, s, 10000); assert(s.grow_duty_percent == 0);        // too soon (<60 s)
-    s = make(50, 10, 200); evaluate(g, s, 61000); assert(s.grow_duty_percent == grow_light_duty_percent);
-    s = make(50, 30, 200); evaluate(g, s, 62000); assert(s.grow_duty_percent == grow_light_duty_percent); // hysteresis
-    s = make(50, 40, 200); evaluate(g, s, 130000); assert(s.grow_duty_percent == 0);       // cleared >35 %
-    // fail-safe: sensor fault turns grow light off immediately
-    State f; s = make(50, 10, 200); evaluate(f, s, 0); s = make(50, 10, 200); evaluate(f, s, 61000);
+    // Grow strip switches on below 5%, stays on through the clear band, then turns off.
+    State g; s = make(50, 5, 200); evaluate(g, s); assert(s.grow_duty_percent == 0);
+    s = make(50, 4, 200); evaluate(g, s);
+    assert(s.grow_duty_percent == grow_light_brightness_percent);
+    s = make(50, 8, 200); evaluate(g, s);
+    assert(s.grow_duty_percent == grow_light_brightness_percent);
+    s = make(50, 9, 200); evaluate(g, s); assert(s.grow_duty_percent == 0);
+
+    // Fail-safe: an invalid light reading turns the grow strip off.
+    State f; s = make(50, 4, 200); evaluate(f, s);
     assert(s.grow_duty_percent > 0);
-    s = make(50, 0, 200, false); evaluate(f, s, 62000);
+    s = make(50, 0, 200, false); evaluate(f, s);
     assert(s.grow_duty_percent == 0 && (s.alert_mask & alert_sensor_fault));
 
     if (!external_dht22_enabled) {
         State optional_sensor;
         Sample without_dht22 = make(50, 60, 200);
         without_dht22.dht_ok = false;
-        evaluate(optional_sensor, without_dht22, 0);
+        evaluate(optional_sensor, without_dht22);
         assert(!(without_dht22.alert_mask & alert_sensor_fault));
     }
 
     // temperature (negative values) and alert bits
-    State t; s = make(50, 60, -50); evaluate(t, s, 0); assert(s.alert_mask & alert_temp_low);
-    s = make(50, 60, 110); evaluate(t, s, 1000); assert(s.alert_mask & alert_temp_low);   // 11.0 C still latched
-    s = make(50, 60, 130); evaluate(t, s, 2000); assert(!(s.alert_mask & alert_temp_low));
+    State t; s = make(50, 60, -50); evaluate(t, s); assert(s.alert_mask & alert_temp_low);
+    s = make(50, 60, 110); evaluate(t, s); assert(s.alert_mask & alert_temp_low);   // 11.0 C still latched
+    s = make(50, 60, 130); evaluate(t, s); assert(!(s.alert_mask & alert_temp_low));
     std::puts("control tests passed");
 }

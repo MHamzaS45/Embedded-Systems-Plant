@@ -1,7 +1,7 @@
 // Smart Plant Care Station - Raspberry Pi Pico W on the Joy-IT Explorer Board.
 // Sensors : DHT22 (GP22), on-board DHT11 (GP0), Grove CAPACITIVE soil moisture (ADC0/GP26),
 //           Grove sunlight Si1151 (I2C0 GP4/GP5)
-// Outputs : grow light via N-MOSFET PWM (GP21), buzzer (GP27), 4 RGB LEDs (GP1), 1.8" TFT (SPI0)
+// Outputs : WS2813 grow strip data (GP21), buzzer (GP27), RGB LEDs (GP1), TFT (SPI0)
 // Cloud   : MQTT -> ThingSpeak (see telemetry.cpp, secrets.hpp)
 
 #include <algorithm>
@@ -366,7 +366,7 @@ int main() {
                 }
             }
 
-            plant::control::evaluate(control_state, s, now);
+            plant::control::evaluate(control_state, s);
             actuators::set_grow_light(s.grow_duty_percent);
             actuators::update_status(s, telemetry::wifi_up(), now);
             telemetry::update_readings(s, to_ms_since_boot(get_absolute_time()));

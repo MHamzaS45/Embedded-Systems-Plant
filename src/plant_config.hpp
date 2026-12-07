@@ -10,13 +10,13 @@ constexpr bool external_dht22_enabled = true;  // set true when a DHT22 is conne
 // ---- Pin map: Pico W on the Joy-IT Explorer Board (RB-P-XPLR) --------------
 // Board-owned pins (do not reuse): GP0 DHT11, GP1 RGB LEDs, GP2/3/6/17 TFT,
 // GP16/18/19 SPI0, GP10/11/14/15 buttons, GP7/8/9/20 servos, GP12/13 UART,
-// GP27 buzzer, GP28 relay, GP4/5 I2C. Free pins: GP21, GP22, GP26.
+// GP27 buzzer, GP28 relay, GP4/5 I2C. GP21 carries grow-strip data.
 // The on-board DHT11 (GP0) is read too: keep its module switch ON.
 namespace pin {
 constexpr unsigned dht22 = 22;           // external outdoor DHT22
 constexpr unsigned dht11_board = 0;      // DHT11 soldered on the Joy-IT Explorer Board
 constexpr unsigned soil_adc = 26;        // ADC0, Grove CAPACITIVE soil moisture (yellow wire)
-constexpr unsigned grow_light = 21;      // PWM -> gate of IRLZ44N (low-side)
+constexpr unsigned grow_light_data = 21; // WS2813 grow-light strip DI
 constexpr unsigned buzzer = 27;          // on-board buzzer (passive, PWM tone)
 constexpr unsigned status_leds = 1;      // four on-board WS2812 RGB LEDs, DIN
 constexpr unsigned i2c_sda = 4;          // Si1151 (Grove sunlight sensor)
@@ -62,8 +62,8 @@ struct Thresholds {
     int soil_dry_clear_percent;  // ... cleared above this
     int soil_wet_percent;
     int soil_wet_clear_percent;
-    int light_low_percent;       // grow light on below this ...
-    int light_low_clear_percent; // ... off above this
+    int light_low_percent;       // low-light alert below this ...
+    int light_low_clear_percent; // ... cleared above this
     int light_bright_percent;
     int light_bright_clear_percent;
     int temp_low_tenths_c;       // 100 = 10.0 C
@@ -72,8 +72,10 @@ struct Thresholds {
 inline constexpr Thresholds thresholds{30, 35, 85, 80, 25, 35, 90, 85, 100, 120};
 
 // ---- Grow light and alerts ---------------------------------------------------
-constexpr int grow_light_duty_percent = 80;          // keep <= 70 % of PSU rating on average
-constexpr std::uint32_t grow_min_state_ms = 60000;   // min on/off time (anti-flicker)
+constexpr int grow_light_trigger_percent = 5;        // turn strip on below this light reading
+constexpr int grow_light_clear_percent = 8;          // turn off above this to prevent flicker
+constexpr int grow_light_brightness_percent = 25;    // limits current draw of the 60-pixel strip
+constexpr unsigned grow_light_pixel_count = 60;
 constexpr std::uint32_t alert_beep_period_ms = 60000;
 
 // field8 alert bit-mask published to ThingSpeak
