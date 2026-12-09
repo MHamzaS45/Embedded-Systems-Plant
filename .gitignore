@@ -1,0 +1,82 @@
+secrets.hpp
+build/
+dashboard/node_modules/
+dashboard/dist/
+pimoroni-pico/
+
+*.env
+.env
+.vscode/
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+.vercel
+
+# Build directories
+build
+.build
+
+
+# Environment Variables
+.env
+.venv.local
+.env.local
+
+.original
+*.original*
+
+pimoroni-pico/
+# Build Directories & CMake Artifacts
+build/
+build-*/
+build_*/
+cmake-*/
+_deps/
+
+# Compiled Firmware & Debug Binaries
+*.uf2
+*.elf
+*.bin
+*.hex
+*.dis
+*.map
+
+# Wi-Fi Credentials & Local Configs (Pico W)
+secrets.h
+wifi_config.h
+.env
+
+# IDE & Editor Files
+.vscode/
+.idea/
+.cache/
+*.swp
+*~
+
+# OS Files
+.DS_Store
+Thumbs.db
+secrets.hpp
